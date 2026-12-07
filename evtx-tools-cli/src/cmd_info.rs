@@ -3,16 +3,14 @@
 //! Shows provider count, variant count, OS version info, and
 //! optional per-provider details.
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OpenFlags, OptionalExtension};
 
 use crate::InfoArgs;
 
 type Result<T> = std::result::Result<T, String>;
 
-/// R30（2026-09-30）：info 的版本校验跟进 schema v9——此前停在 v7，对现行 v9 库
-/// 拒开（`schema_version=9, want 7`），与 parse（resolver 硬校验 v9）不一致。
-/// 语义与 resolver.rs `open()` 对齐：只认当前版本，旧库一律 re-run msgdb-dump。
-fn require_current_schema(conn: &Connection, db_path: &std::path::Path) -> Result<()> {
+/// Read the format marker before interpreting any other tables.
+fn require_current_schema(conn: &Connection, db_path: &std::path::Path) -> Result<String> {
     let version: String = conn
         .query_row(
             "SELECT value FROM metadata WHERE key = 'schema_version'",
@@ -31,34 +29,20 @@ fn require_current_schema(conn: &Connection, db_path: &std::path::Path) -> Resul
             db_path.display()
         ));
     }
-    Ok(())
+    Ok(version)
 }
 
 pub fn run_info(args: &InfoArgs) -> Result<()> {
     let db_path = &args.db;
 
-    if !db_path.exists() {
-        return Err(format!("database not found: {}", db_path.display()));
-    }
-
-    let conn = Connection::open(db_path)
+    let conn = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|e| format!("failed to open database '{}': {e}", db_path.display()))?;
-    require_current_schema(&conn, db_path)?;
-
-    // --- Schema version ---
-    let schema_version: String = conn
-        .query_row(
-            "SELECT value FROM metadata WHERE key = 'schema_version'",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap_or_else(|_| "unknown".into());
+    let schema_version = require_current_schema(&conn, db_path)?;
 
     println!("=== hotech-evtx messages.db info (single-file) ===");
     println!("  Database: {}", db_path.display());
     println!("  Schema version: {schema_version}");
 
-    // --- OS metadata ---
     let os_keys = [
         "product_name",
         "display_version",
@@ -73,27 +57,26 @@ pub fn run_info(args: &InfoArgs) -> Result<()> {
                 rusqlite::params![key],
                 |row| row.get(0),
             )
-            .unwrap_or_else(|_| "-".into());
+            .optional()
+            .map_err(|e| format!("cannot read metadata key {key}: {e}"))?
+            .unwrap_or_else(|| "-".into());
         println!("  {key}: {value}");
     }
 
-    // --- Provider count ---
     let provider_count: i64 = conn
         .query_row("SELECT COUNT(*) FROM providers", [], |row| row.get(0))
-        .unwrap_or(0);
+        .map_err(|e| format!("cannot count providers: {e}"))?;
     println!("  Provider count: {provider_count}");
 
-    // --- Variant count (the only message table) ---
     let variant_count: i64 = conn
         .query_row(
             "SELECT COUNT(*) FROM provider_message_variants",
             [],
             |row| row.get(0),
         )
-        .unwrap_or(0);
+        .map_err(|e| format!("cannot count provider_message_variants: {e}"))?;
     println!("  Variant count: {variant_count}");
 
-    // --- Per-provider details (optional filter) ---
     if let Some(ref filter) = args.provider {
         let pattern = format!("%{filter}%");
         println!("\n  Providers matching '{filter}':");
@@ -152,6 +135,29 @@ mod tests {
             provider: None,
         };
         assert!(run_info(&args).is_err());
+    }
+
+    #[test]
+    fn info_reports_a_missing_variants_table() {
+        let db =
+            std::env::temp_dir().join(format!("evtx-info-incomplete-{}.db", std::process::id()));
+        let conn = Connection::open(&db).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE metadata(key TEXT, value TEXT);
+            INSERT INTO metadata VALUES ('schema_version','9');
+            CREATE TABLE providers(provider_name TEXT);",
+        )
+        .unwrap();
+        drop(conn);
+
+        let result = run_info(&InfoArgs {
+            db: db.clone(),
+            provider: None,
+        });
+        std::fs::remove_file(db).unwrap();
+        assert!(result
+            .unwrap_err()
+            .contains("cannot count provider_message_variants"));
     }
 
     #[test]
