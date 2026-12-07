@@ -51,3 +51,8 @@ if os.name == "nt":
         db, = Path(directory).glob("hotech-msg-*.db")
         run(["pwsh", "-NoProfile", "-File", "scripts/benchmark-windows.ps1",
              "-Log", str(log), "-MessageDb", str(db)], project)
+        snapshot = Path(directory) / "system-scm.evtx"
+        run(["wevtutil", "epl", "System", str(snapshot),
+             "/q:*[System[Provider[@Name='Service Control Manager']]]"], project)
+        run(["pwsh", "-NoProfile", "-File", "scripts/benchmark-windows.ps1",
+             "-Log", str(snapshot), "-MessageDb", str(db)], project)
