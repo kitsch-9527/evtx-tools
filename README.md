@@ -37,6 +37,10 @@ python ci/test-msgdb.py ../msgdb-dump
 - **并行解析如何保留事件顺序？** EVTX 可以按块并行读取。分片读取器按原始块序交付结果，因此用 `sequence_number` 查询时仍能还原文件顺序。[分片实现与顺序测试](evtx-tools-core/src/shard.rs)
 - **一条显示消息从哪里来？** 同一事件 ID 可能对应多个版本或语言。解析管道记录实际使用的渲染路径，输出库中的 `render_via` 可用于区分变体命中与回退。[消息解析器](evtx-tools-core/src/resolver.rs) · [事件查询示例](docs/schemas/events.md)
 
+## 性能
+
+Windows 上的 CSV 导出基准比较 evtx-tools 与 PowerShell `Get-WinEvent` 读取同一离线日志并渲染消息的耗时。在 552 条 Service Control Manager 记录的快照上，七轮耗时中位数由 105.87 ms 降至 31.53 ms（3.36×），其中 545 条消息文本一致。6 条记录的小样本上，原生导出更快。测试条件和复测方法见[性能说明](docs/PERFORMANCE.md)。
+
 ## 项目导航
 
 | 路径 | 内容 |
