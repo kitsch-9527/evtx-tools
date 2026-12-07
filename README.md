@@ -2,6 +2,17 @@
 
 evtx-tools 是一个 Rust 命令行工具。它在 Linux 或 Windows 上读取 EVTX，结合从来源主机导出的消息库还原事件文本，并把记录写成可查询的 SQLite 或 CSV。分析人员可以在离线环境里追查一条事件，同时看到它的原始字段、显示消息和消息来源。
 
+## Windows 导出耗时
+
+**552 条服务控制管理器事件的 CSV 导出耗时降低了 70.2%**。计时覆盖读取离线 EVTX、渲染英文消息和写入 CSV。下表为 Windows Server 2025 上预热后各运行 7 轮的中位数。
+
+| 测试样本 | evtx-tools（4 线程） | PowerShell `Get-WinEvent` + `Export-Csv` | 消息文本一致 |
+| --- | ---: | ---: | ---: |
+| 552 条服务事件 | **31.53 ms** | 105.87 ms | 545 / 552 |
+| 6 条服务事件 | 22.22 ms | **3.84 ms** | 6 / 6 |
+
+552 条样本的加速比为 **3.36×**。在 6 条样本上，已启动的 PowerShell 会话耗时更短，evtx-tools 每轮都需启动进程并打开消息库。两端输出的 CSV 列数不同。逐轮数据、记录号差异及复测命令见[性能说明](docs/PERFORMANCE.md)。
+
 ## 从源码运行
 
 构建需要 Rust stable 及本机 C/C++ 工具链。解析需要一份由 [msgdb-dump](https://github.com/kitsch-9527/msgdb-dump) 生成的单文件消息库，当前支持 schema_version 9。在当前源码根目录构建后，用 info 确认版本和提供程序数量。示例中的 messages.db 和 Security.evtx 请替换为自己的文件。
@@ -36,10 +47,6 @@ python ci/test-msgdb.py ../msgdb-dump
 
 - **并行解析如何保留事件顺序？** EVTX 可以按块并行读取。分片读取器按原始块序交付结果，因此用 `sequence_number` 查询时仍能还原文件顺序。[分片实现与顺序测试](evtx-tools-core/src/shard.rs)
 - **一条显示消息从哪里来？** 同一事件 ID 可能对应多个版本或语言。解析管道记录实际使用的渲染路径，输出库中的 `render_via` 可用于区分变体命中与回退。[消息解析器](evtx-tools-core/src/resolver.rs) · [事件查询示例](docs/schemas/events.md)
-
-## 性能
-
-Windows 上的 CSV 导出基准比较 evtx-tools 与 PowerShell `Get-WinEvent` 读取同一离线日志并渲染消息的耗时。在 552 条 Service Control Manager 记录的快照上，七轮耗时中位数由 105.87 ms 降至 31.53 ms（3.36×），其中 545 条消息文本一致。6 条记录的小样本上，原生导出更快。测试条件和复测方法见[性能说明](docs/PERFORMANCE.md)。
 
 ## 项目导航
 
