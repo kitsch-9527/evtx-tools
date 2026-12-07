@@ -5,7 +5,7 @@
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 
-use crate::InfoArgs;
+use crate::args::InfoArgs;
 
 type Result<T> = std::result::Result<T, String>;
 

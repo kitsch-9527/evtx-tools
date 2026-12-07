@@ -11,7 +11,7 @@ use evtx_tools_core::parser::detect_evtx_build;
 use evtx_tools_core::pipeline::{self, PipelineConfig};
 use evtx_tools_core::routing::{rule_from_yaml, SceneRouter};
 
-use crate::{OutputFormat, ParseArgs};
+use crate::args::{OutputFormat, ParseArgs};
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -178,7 +178,9 @@ pub fn build_router(
 
     // 1. Load built-in profiles
     for name in profile_names {
-        let found = crate::BUILTIN_PROFILES.iter().find(|(key, _)| *key == name);
+        let found = crate::profiles::BUILTIN_PROFILES
+            .iter()
+            .find(|(key, _)| *key == name);
         match found {
             Some((_, yaml)) => match rule_from_yaml(yaml) {
                 Ok(rule) => rules.push(rule),

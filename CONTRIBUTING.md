@@ -14,7 +14,7 @@ cargo run --locked -p evtx-tools-cli -- parse --help
 
 ## 代码和注释
 
-两个 crate 均使用 Rust 2021。命令行参数和用户可见错误放在 CLI，供其他应用复用的解析与存储行为放在 core。场景规则优先放在 rules，并通过路由测试验证。使用 rustfmt 的默认样式，函数和变量用 snake_case，类型用 UpperCamelCase。
+两个 crate 均使用 Rust 2021。命令行参数和用户可见错误放在 CLI，供其他应用复用的解析与存储行为放在 core。场景规则优先放在 [CLI 的规则目录](evtx-tools-cli/rules/)，并通过路由测试验证。使用 rustfmt 的默认样式，函数和变量用 snake_case，类型用 UpperCamelCase。
 
 模块用 `//!` 说明职责，公开接口用 `///` 说明输入、返回值、错误和可观察的副作用。普通注释解释实现约束，例如分片读取为何必须恢复文件顺序。涉及消息库版本、线程默认值或输出列的改动，应一并更新帮助、文档和对应测试。历史性能数据应注明可复现的测量条件。
 
@@ -27,3 +27,5 @@ Linux 与 Windows CI 使用同一份带摘要校验的真实 EVTX 样本。默�
 ## 跨项目测试
 
 将两个仓库并排检出，从本目录运行 `python ci/test-msgdb.py ../msgdb-dump`。两个项目的 GitHub Actions 都在 Linux 和 Windows 上用生产写库函数生成消息库，再验证同一份日志中 6 条事件的中英文消息与渲染来源。联动修改请使用同名分支，缺少同名分支时 CI 使用对端 main。
+
+工作区根清单统一维护版本、许可和共用依赖。修改命令行参数时从 [args.rs](evtx-tools-cli/src/args.rs) 入手，内置规则清单见 [profiles.rs](evtx-tools-cli/src/profiles.rs)。可用 `cargo package --list --allow-dirty -p evtx-tools-cli` 检查打包时是否包含新增的 YAML。

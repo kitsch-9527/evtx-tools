@@ -1,6 +1,6 @@
 # hotech-evtx 架构决策记录
 
-> Architecture Decision Records — 关键决策和取舍记录。
+> 历史设计决策，记录当时的约束与取舍。当前实现和消息库版本见[架构](ARCHITECTURE.md)与[数据流](DATA-FLOW.md)。
 
 ---
 
