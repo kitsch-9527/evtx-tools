@@ -92,7 +92,8 @@ fn build_msgdb_fingerprint(db: &MessageDb, path: &str, lang: &str) -> crate::Res
         .map_err(|e| format!("fingerprint: cannot open messages db '{path}': {e}"))?;
     let size = file.metadata().map(|m| m.len()).unwrap_or(0);
     let mut hasher = sha2::Sha256::new();
-    let mut buf = [0u8; 1 << 20]; // 1 MiB chunks — msgdb 数百 MB 级，流式读
+    // Keep the 1 MiB streaming buffer off the Windows main-thread stack.
+    let mut buf = vec![0u8; 1 << 20];
     loop {
         let n = file
             .read(&mut buf)
