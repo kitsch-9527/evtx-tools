@@ -42,3 +42,17 @@ with TemporaryDirectory() as directory:
             messages = [row["message"] for row in csv.DictReader(stream)]
         if messages != [message] * len(expected):
             raise AssertionError(f"{lang}: CSV output disagrees with SQLite: {messages!r}")
+
+if os.name == "nt":
+    with TemporaryDirectory() as directory:
+        run(["go", "run", "./cmd/msgdb-dump", "--providers", "Service Control Manager",
+             "--lang", "1033", "--out-dir", directory], producer)
+        run(["cargo", "build", "--locked", "--release"], project)
+        db, = Path(directory).glob("hotech-msg-*.db")
+        run(["pwsh", "-NoProfile", "-File", "scripts/benchmark-windows.ps1",
+             "-Log", str(log), "-MessageDb", str(db)], project)
+        snapshot = Path(directory) / "system-scm.evtx"
+        run(["wevtutil", "epl", "System", str(snapshot),
+             "/q:*[System[Provider[@Name='Service Control Manager']]]"], project)
+        run(["pwsh", "-NoProfile", "-File", "scripts/benchmark-windows.ps1",
+             "-Log", str(snapshot), "-MessageDb", str(db)], project)
