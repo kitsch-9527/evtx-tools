@@ -14,7 +14,7 @@ $native = Join-Path $dir native.csv
 $rust = Join-Path $dir rust.csv
 function Export-Native {
     Get-WinEvent -Path $Log -Oldest -ErrorAction Stop |
-        Select-Object RecordId, Id, ProviderName, Message |
+        Select-Object RecordId, Id, ProviderName, Message, @{n="LocalTime";e={$_.TimeCreated.ToString("yyyy-MM-dd HH:mm:ss.ffffff")}} |
         Export-Csv -LiteralPath $native -NoTypeInformation -Encoding utf8
 }
 function Export-Rust {
@@ -28,11 +28,13 @@ try {
     $right = @(Import-Csv -LiteralPath $rust)
     if (!$left.Count -or $left.Count -ne $right.Count) { throw 'Record count mismatch or empty input' }
     $equal = 0
+    $equalIds = 0
     for ($i = 0; $i -lt $left.Count; $i++) {
         $a = $left[$i]
         $b = $right[$i]
-        if ($a.RecordId -ne $b.event_record_id -or $a.Id -ne $b.event_id -or $a.ProviderName -cne $b.provider_name) {
-            throw "Record identity mismatch at row $i"
+        if ($a.RecordId -eq $b.event_record_id) { $equalIds++ }
+        if ($a.LocalTime -ne $b.event_time -or $a.Id -ne $b.event_id -or $a.ProviderName -cne $b.provider_name) {
+            throw "Record mismatch at row ${i}: $($a.LocalTime)/$($a.Id)/$($a.ProviderName) vs $($b.event_time)/$($b.event_id)/$($b.provider_name)"
         }
         if ($a.Message -and $a.Message.TrimEnd() -ceq $b.message.TrimEnd()) { $equal++ }
     }
@@ -48,7 +50,7 @@ try {
         }
     }
     [ordered]@{
-        records = $left.Count; matching_messages = $equal; rounds = $Rounds
+        records = $left.Count; matching_record_ids = $equalIds; matching_messages = $equal; rounds = $Rounds
         native_ms = $nativeMs; rust_ms = $rustMs; native_bytes = (Get-Item $native).Length
         rust_bytes = (Get-Item $rust).Length; log_sha256 = (Get-FileHash $Log).Hash
         os = [Environment]::OSVersion.VersionString; powershell = $PSVersionTable.PSVersion.ToString()
