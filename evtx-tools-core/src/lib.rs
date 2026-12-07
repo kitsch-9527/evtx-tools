@@ -1,14 +1,18 @@
+//! Parse Windows event logs and render localized messages from a SQLite message database.
+//!
+//! Use [`parser`] for individual records, or [`pipeline::run`] to write a
+//! complete SQLite or CSV snapshot with optional routing and statistics.
+//!
+//! Classic event sources use the qualifiers to select the message resource:
+//! ```
+//! use evtx_tools_core::compute_message_id;
+//! assert_eq!(compute_message_id(1, Some(0x8000)), 0x8000_0001);
+//! ```
+
 use std::collections::{HashMap, HashSet};
 
-// ---------------------------------------------------------------------------
-// Result type
-// ---------------------------------------------------------------------------
-
+/// Result returned by the parser, message resolver and output writers.
 pub type Result<T> = std::result::Result<T, String>;
-
-// ---------------------------------------------------------------------------
-// Severity mapping
-// ---------------------------------------------------------------------------
 
 /// Map a Windows Event Log level value to a Chinese severity string.
 ///
@@ -49,7 +53,7 @@ pub fn compute_message_id(event_id: u32, qualifiers: Option<u16>) -> u32 {
 // Core data types
 // ---------------------------------------------------------------------------
 
-/// A parsed EVTX event with all 22 columns.
+/// A parsed event and its optional message-rendering metadata.
 ///
 /// All fields are `Option` because not every event provides every field.
 /// This struct is the single output data model for the entire crate.

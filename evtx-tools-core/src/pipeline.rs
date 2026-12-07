@@ -62,7 +62,7 @@ pub struct PipelineConfig {
     pub write_stats: bool,
     /// R47: defer the extended (non-core) index builds out of the parse
     /// critical path — `finalize_deferred` creates only the viewer-core
-    /// indexes; call [`evtx_tools_core::storage::sqlite::ensure_events_indexes`]
+    /// indexes; call [`crate::storage::sqlite::ensure_events_indexes`]
     /// later (first query / background) to backfill the rest. Default
     /// `false` = full finalize (behavior unchanged).
     pub defer_indexes: bool,

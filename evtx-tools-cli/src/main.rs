@@ -70,16 +70,23 @@ enum Command {
     Info(InfoArgs),
 }
 
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum OutputFormat {
+    Db,
+    Csv,
+    Both,
+}
+
 #[derive(clap::Args)]
 struct ParseArgs {
     /// Path to the .evtx file
     input: std::path::PathBuf,
-    /// Output file path (.db or .csv)
+    /// Output file path. With --format both, replace its extension with .db and .csv.
     #[arg(short = 'o', long)]
     output: std::path::PathBuf,
-    /// Output format: "db", "csv", or "both"
-    #[arg(long, default_value = "db")]
-    format: String,
+    /// File format for the parsed events.
+    #[arg(long, value_enum, default_value = "db")]
+    format: OutputFormat,
     /// Directory containing hotech-msg-*.db files for auto-detection
     #[arg(long)]
     msg_dir: Option<std::path::PathBuf>,

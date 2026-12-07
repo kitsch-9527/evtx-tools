@@ -11,14 +11,13 @@ use evtx_tools_core::parser::detect_evtx_build;
 use evtx_tools_core::pipeline::{self, PipelineConfig};
 use evtx_tools_core::routing::{rule_from_yaml, SceneRouter};
 
-use crate::ParseArgs;
+use crate::{OutputFormat, ParseArgs};
 
 type Result<T> = std::result::Result<T, String>;
 
 pub fn run_parse(args: &ParseArgs) -> Result<()> {
     let input_path = args.input.to_string_lossy().to_string();
 
-    // --- Detect build ---
     let build = detect_evtx_build(&input_path);
     if let Some(b) = build {
         eprintln!("[info] detected EVTX build: {b}");
@@ -26,14 +25,22 @@ pub fn run_parse(args: &ParseArgs) -> Result<()> {
         eprintln!("[warn] could not detect EVTX build number");
     }
 
-    // --- Resolve messages.db path (single-file v9 only, ADR 0003; no-DB is a hard error) ---
-    let msg_db_path = resolve_msg_db(&args.msg_db, &args.msg_dir, build)?.ok_or_else(|| {
+    let msg_db_path = resolve_msg_db(args.msg_db.as_deref(), args.msg_dir.as_deref())?.ok_or_else(|| {
         "no messages db: single-file MessageDB (schema_version 9) is required; pass --msg-db or --msg-dir".to_string()
     })?;
 
     // Build SceneRouter from --profile and --rules-dir
     let router = build_router(&args.profile, args.rules_dir.as_deref())?;
 
+    let path = &args.output;
+    let (database, csv) = match args.format {
+        OutputFormat::Db => (Some(path.clone()), None),
+        OutputFormat::Csv => (None, Some(path.clone())),
+        OutputFormat::Both => (
+            Some(path.with_extension("db")),
+            Some(path.with_extension("csv")),
+        ),
+    };
     let config = PipelineConfig {
         input_path,
         target_lang: args.lang.clone(),
@@ -42,10 +49,8 @@ pub fn run_parse(args: &ParseArgs) -> Result<()> {
         shard: args.shard,
         batch_size: 0, // core default (20_000)
         msg_db_path: Some(msg_db_path),
-        output_db_path: (args.format == "db" || args.format == "both")
-            .then(|| args.output.to_string_lossy().to_string()),
-        output_csv_path: (args.format == "csv" || args.format == "both")
-            .then(|| args.output.to_string_lossy().to_string()),
+        output_db_path: database.map(|p| p.to_string_lossy().into_owned()),
+        output_csv_path: csv.map(|p| p.to_string_lossy().into_owned()),
         write_stats: !args.no_stats,
         defer_indexes: args.defer_indexes,
         router,
@@ -56,16 +61,12 @@ pub fn run_parse(args: &ParseArgs) -> Result<()> {
     Ok(())
 }
 
-/// Resolve the path to a single-file messages.db (schema_version 7, ADR 0003).
-///
-/// Priority: explicit `--msg-db` > single `.db` in `--msg-dir` > None.
-/// Build matching is deleted: the single file is the local-machine DB.
+/// Prefer an explicitly named database. Directory discovery requires exactly
+/// one matching file so adding a second snapshot cannot silently change output.
 fn resolve_msg_db(
-    explicit: &Option<std::path::PathBuf>,
-    msg_dir: &Option<std::path::PathBuf>,
-    _build: Option<u32>,
+    explicit: Option<&std::path::Path>,
+    msg_dir: Option<&std::path::Path>,
 ) -> Result<Option<String>> {
-    // 1. Explicit path
     if let Some(path) = explicit {
         if path.exists() {
             return Ok(Some(path.to_string_lossy().to_string()));
@@ -81,16 +82,16 @@ fn resolve_msg_db(
 
         // Collect all hotech-msg-*.db files
         let mut found: Vec<std::path::PathBuf> = Vec::new();
-        if let Ok(entries) = std::fs::read_dir(dir) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
-                    if name.ends_with(".db") && name.starts_with("hotech-msg-") {
-                        found.push(path);
-                    }
-                }
+        let read_error = |err| format!("cannot read message directory '{}': {err}", dir.display());
+        for entry in std::fs::read_dir(dir).map_err(read_error)? {
+            let entry = entry.map_err(read_error)?;
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with("hotech-msg-") && name.ends_with(".db") && entry.path().is_file() {
+                found.push(entry.path());
             }
         }
+        found.sort();
 
         match found.len() {
             0 => {
@@ -131,7 +132,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let _db = touch_db(&dir, "hotech-msg-test.db");
-        let result = resolve_msg_db(&None, &Some(dir.clone()), None).unwrap();
+        let result = resolve_msg_db(None, Some(&dir)).unwrap();
         assert!(result.is_some());
         assert!(result.unwrap().contains("hotech-msg-test.db"));
         let _ = std::fs::remove_dir_all(&dir);
@@ -144,7 +145,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let _a = touch_db(&dir, "hotech-msg-a.db");
         let _b = touch_db(&dir, "hotech-msg-b.db");
-        let result = resolve_msg_db(&None, &Some(dir.clone()), None);
+        let result = resolve_msg_db(None, Some(&dir));
         assert!(result.is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -154,7 +155,7 @@ mod tests {
         let dir = std::env::temp_dir().join("hotech-test-empty");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let result = resolve_msg_db(&None, &Some(dir.clone()), None).unwrap();
+        let result = resolve_msg_db(None, Some(&dir)).unwrap();
         assert!(result.is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }

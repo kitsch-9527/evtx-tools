@@ -1,4 +1,5 @@
 """Exercise the production Go writer and Rust CLI against the same EVTX log."""
+import csv
 import os
 from pathlib import Path
 import sqlite3
@@ -28,7 +29,7 @@ with TemporaryDirectory() as directory:
     run([*cli, "info", database, "--provider", "Service Control Manager"], project)
     for lang, message in [("en-US", "contract service event"), ("zh-CN", "契约服务事件")]:
         output = Path(directory) / f"{lang}.db"
-        run([*cli, "parse", log, "--msg-db", database, "--lang", lang, "-o", output], project)
+        run([*cli, "parse", log, "--msg-db", database, "--lang", lang, "--format", "both", "-o", output], project)
         with sqlite3.connect(output) as conn:
             rows = conn.execute(
                 "SELECT event_id, provider_name, message, render_via FROM events"
@@ -37,3 +38,7 @@ with TemporaryDirectory() as directory:
         expected = [(7036, "Service Control Manager", message, "variant")] * 6
         if rows != expected:
             raise AssertionError(f"{lang}: expected six rendered service events, got {rows!r}")
+        with output.with_suffix(".csv").open(encoding="utf-8-sig", newline="") as stream:
+            messages = [row["message"] for row in csv.DictReader(stream)]
+        if messages != [message] * len(expected):
+            raise AssertionError(f"{lang}: CSV output disagrees with SQLite: {messages!r}")

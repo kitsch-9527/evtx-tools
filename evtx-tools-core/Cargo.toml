@@ -2,6 +2,8 @@
 name = "evtx-tools-core"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
+repository = "https://github.com/kitsch-9527/evtx-tools"
 
 [lib]
 name = "evtx_tools_core"

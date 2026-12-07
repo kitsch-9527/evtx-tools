@@ -92,7 +92,7 @@ pub fn scan_evtx_channels(path: &str, num_threads: usize) -> Result<Vec<String>>
 ///
 /// The second tuple element is the raw `EventData` sub-tree (cloned from the
 /// parser output). It is passed along so that downstream message resolution
-/// ([`extract_subst_params`]) can work directly on the parsed [`Value`] instead
+/// (`extract_subst_params`) can work directly on the parsed [`Value`] instead
 /// of round-tripping through JSON string serialisation.
 ///
 /// The `file_name` is stored in every output event for provenance tracking.
@@ -121,7 +121,7 @@ pub fn iter_raw_json_values(
 ///
 /// The second tuple element is the raw `EventData` sub-tree (cloned from the
 /// parser output). It is passed along so that downstream message resolution
-/// ([`extract_subst_params`]) can work directly on the parsed [`Value`] instead
+/// (`extract_subst_params`) can work directly on the parsed [`Value`] instead
 /// of round-tripping through JSON string serialisation.
 ///
 /// The `file_name` is stored in every output event for provenance tracking.

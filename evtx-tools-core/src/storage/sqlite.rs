@@ -147,7 +147,7 @@ pub const BATCH_SIZE: usize = 20_000;
 /// Create the `events` table if it does not already exist.
 ///
 /// Indexes are deliberately NOT created here — they are built in
-/// [`finalize`](EventsDb::finalize) after all data has been inserted,
+/// [`Self::finalize`](EventsDb::finalize) after all data has been inserted,
 /// avoiding per-row index maintenance overhead during bulk load.
 pub fn create_events_table(conn: &Connection) -> Result<()> {
     // R35（2026-09-30）：快照语义——`-o` 目标文件是本次运行的输出而非追加日志。
@@ -319,7 +319,7 @@ pub fn write_meta(conn: &Connection, entries: &[(&str, String)]) -> Result<()> {
 /// A convenience wrapper around a SQLite connection for the `events` table.
 ///
 /// Optimised for bulk inserts: indexes are created *after* data loading via
-/// [`finalize`](EventsDb::finalize).
+/// [`Self::finalize`](EventsDb::finalize).
 pub struct EventsDb {
     conn: Connection,
 }
@@ -339,7 +339,7 @@ impl EventsDb {
         Ok(EventsDb { conn })
     }
 
-    /// Create the `events` table (but *not* indexes — see [`finalize`]).
+    /// Create the `events` table (but *not* indexes — see [`Self::finalize`]).
     pub fn create_table(&self) -> Result<()> {
         create_events_table(&self.conn)
     }

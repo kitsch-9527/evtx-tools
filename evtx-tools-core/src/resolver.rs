@@ -103,7 +103,7 @@ fn validate_no_provider_case_collisions(conn: &Connection, path: &str) -> Result
 ///    populate the `%%N` parameter reference cache.
 /// 3. Call [`warmup`](MessageDb::warmup) with the provider/event-ID pairs the
 ///    application needs (typically gathered from parsed EVTX events).
-/// 4. Look up resolved messages with [`get`](MessageDb::get), then expand
+/// 4. Look up resolved messages with [`MessageDb::resolve_variant`], then expand
 ///    `%%N` references with [`expand_message`](MessageDb::expand_message).
 pub struct MessageDb {
     pub(crate) conn: Connection,
@@ -449,8 +449,8 @@ impl MessageDb {
     ///
     /// v9 (2026-09-30): language-aware. Rows whose `lang` matches the
     /// requested render language fill the preferred layer
-    /// ([`value_maps`](MessageDb::value_maps)); en-US rows fill the fallback
-    /// layer ([`value_maps_fallback`](MessageDb::value_maps_fallback)),
+    /// in the preferred cache; en-US rows fill the fallback
+    /// cache,
     /// mirroring [`load_param_refs`](MessageDb::load_param_refs)' dual-layer
     /// pattern and the EvtFormatMessage MUI fallback chain (zh-CN → en-US).
     /// Also populates `bitmap_names` for map entries where `is_bitmap=1`.
@@ -658,7 +658,7 @@ impl MessageDb {
         let mut stmt = self
             .conn
             .prepare(&query)
-            .map_err(|e| format!("param_value_maps query failed (want v7 single-file DB): {e}"))?;
+            .map_err(|e| format!("param_value_maps query failed (want v9 single-file DB): {e}"))?;
         let param_refs: Vec<&dyn rusqlite::types::ToSql> = params
             .iter()
             .map(|v| v as &dyn rusqlite::types::ToSql)

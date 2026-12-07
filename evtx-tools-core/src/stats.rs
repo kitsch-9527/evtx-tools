@@ -188,7 +188,7 @@ impl StatsCollector {
         }
     }
 
-    /// R49：渲染链路直方图（count 降序）。供 [done]/[info] 汇总行与 meta 表。
+    /// R49：渲染链路直方图（count 降序）。供日志汇总行与 meta 表使用。
     pub fn render_via_histogram(&self) -> Vec<(String, u64)> {
         let mut pairs: Vec<_> = self.via.iter().map(|(k, v)| (k.clone(), *v)).collect();
         pairs.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));

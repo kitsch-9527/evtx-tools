@@ -7,6 +7,7 @@ rustup component add rustfmt clippy
 python ci/prepare-fixture.py
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo doc --locked --workspace --no-deps
 cargo test --locked --workspace
 cargo run --locked -p evtx-tools-cli -- parse --help
 ```

@@ -20,6 +20,8 @@ cargo run --release --locked -- parse Security.evtx --msg-db messages.db -o even
 cargo run --release --locked -- parse Security.evtx --msg-db messages.db --lang en-US --with-xml --format csv -o events.csv
 ```
 
+同时导出两种格式时，`--format both -o report` 会生成 `report.db` 和 `report.csv`。
+
 使用 `--profile security` 启用内置规则，可重复传入不同 profile。使用 `--rules-dir` 加载自定义规则。默认语言为 zh-CN，默认工作线程数为 4。所有参数可通过 `cargo run -- parse --help` 查看。
 
 ## 项目导航
@@ -37,4 +39,4 @@ cargo run --release --locked -- parse Security.evtx --msg-db messages.db --lang 
 
 ## 许可
 
-MIT
+本项目采用 [MIT 许可证](LICENSE)。

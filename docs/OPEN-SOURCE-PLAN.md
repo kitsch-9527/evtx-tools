@@ -14,8 +14,8 @@
 | 使用入口 | README 中的包名、参数默认值、消息库版本与 CLI 对齐；根目录可找到贡献指南 | 已整理 |
 | 目录与代码 | 保留现有 crate 路径和规则引用；用 rustfmt 建立格式基线，用模块与接口注释记录行为约束 | 已建立基线 |
 | 可复现测试 | Python 按固定上游提交与 SHA-256 准备 EVTX；使用锁文件运行 workspace 单测、文档测试及 CLI 帮助 | Linux 本地通过 |
-| 托管验证 | 项目根目录的 .github/workflows/evtx-tools.yml 在 push、PR 或手动触发时运行 Linux 和 Windows 矩阵 | 待首次托管运行 |
-| 下次版本发布 | 维护者确认 MIT 版权署名并补齐 LICENSE 正文，复核规则、历史文档及第三方材料来源；从干净检出复验，再打版本标签 | 待维护者确认 |
+| 托管验证 | 项目根目录的 .github/workflows/evtx-tools.yml 在 push、PR 或手动触发时运行 Linux 和 Windows 矩阵 | 已在 Linux 和 Windows 验证 |
+| 下次版本发布 | 已补齐 MIT 许可证；发布前复核规则、历史文档及第三方材料来源；从干净检出复验，再打版本标签 | 待发布复核 |
 
 项目仓库为 [kitsch-9527/evtx-tools](https://github.com/kitsch-9527/evtx-tools)。Cargo 工作区与 GitHub Actions 均以该仓库根目录为起点。公开源码以版本控制中的项目文件为准，排除本地日志、消息库、输出数据库和工作副本。样本按需从上游下载，构建产物与发布包均无需包含样本。
 
