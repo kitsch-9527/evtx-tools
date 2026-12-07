@@ -187,24 +187,28 @@ fn like_match(value: &str, pattern: &str) -> bool {
 
 /// Parse a single rule from YAML string.
 pub fn rule_from_yaml(yaml: &str) -> std::result::Result<Rule, String> {
-    let rule: Rule = serde_yaml::from_str(yaml).map_err(|e| format!("failed to parse rule: {e}"))?;
-    if rule.columns.as_ref().map_or(true, |c| c.is_empty()) {
-        return Err("rule must have a non-empty 'columns' field (e.g. columns: [event_id, message])".into());
+    let rule: Rule =
+        serde_yaml::from_str(yaml).map_err(|e| format!("failed to parse rule: {e}"))?;
+    if rule.columns.as_ref().is_none_or(|c| c.is_empty()) {
+        return Err(
+            "rule must have a non-empty 'columns' field (e.g. columns: [event_id, message])".into(),
+        );
     }
     Ok(rule)
 }
 
 /// Parse multiple YAML rules from (name, yaml_content) pairs.
 pub fn rules_from_embedded<'a>(pairs: impl IntoIterator<Item = (&'a str, &'a str)>) -> Vec<Rule> {
-    pairs.into_iter().filter_map(|(name, yaml)| {
-        match rule_from_yaml(yaml) {
+    pairs
+        .into_iter()
+        .filter_map(|(name, yaml)| match rule_from_yaml(yaml) {
             Ok(rule) => Some(rule),
             Err(e) => {
                 eprintln!("[warn] failed to load built-in rule '{name}': {e}");
                 None
             }
-        }
-    }).collect()
+        })
+        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -240,7 +244,10 @@ impl SceneRouter {
     ///
     /// Returns references to every rule whose filter matches.
     pub fn route<'a>(&'a self, event: &ParsedEvent) -> Vec<&'a Rule> {
-        self.rules.iter().filter(|r| r.filter.matches(event)).collect()
+        self.rules
+            .iter()
+            .filter(|r| r.filter.matches(event))
+            .collect()
     }
 }
 
@@ -249,8 +256,12 @@ mod tests {
     use super::*;
     use crate::ParsedEvent;
 
-    fn make_event(event_id: Option<u32>, channel: Option<&str>,
-                  provider: Option<&str>, message: Option<&str>) -> ParsedEvent {
+    fn make_event(
+        event_id: Option<u32>,
+        channel: Option<&str>,
+        provider: Option<&str>,
+        message: Option<&str>,
+    ) -> ParsedEvent {
         ParsedEvent {
             event_record_id: Some(1),
             event_id,
@@ -261,6 +272,7 @@ mod tests {
             event_time: None,
             provider_guid: None,
             qualifiers: None,
+            version: None,
             level: None,
             severity: None,
             task_category: None,
@@ -278,6 +290,8 @@ mod tests {
             event_data: None,
             raw_xml: None,
             sequence_number: None,
+            logon_type: None,
+            render_via: None,
             file_name: None,
         }
     }
@@ -503,7 +517,9 @@ mod tests {
             message_re: None,
         };
         let event = make_event(
-            Some(18456), Some("Application"), Some("MSSQLSERVER"),
+            Some(18456),
+            Some("Application"),
+            Some("MSSQLSERVER"),
             Some("登录失败 for user 'sa'"),
         );
         assert!(filter.matches(&event));
@@ -522,7 +538,9 @@ mod tests {
         };
         // Wrong channel
         let event = make_event(
-            Some(18456), Some("System"), Some("MSSQLSERVER"),
+            Some(18456),
+            Some("System"),
+            Some("MSSQLSERVER"),
             Some("登录失败"),
         );
         assert!(!filter.matches(&event));
@@ -544,7 +562,10 @@ channels: ["Security"]
         let rule: Rule = serde_yaml::from_str(yaml).unwrap();
         assert_eq!(rule.name, "测试规则");
         assert_eq!(rule.table, "test_events");
-        assert_eq!(rule.columns, Some(vec!["event_id".into(), "message".into()]));
+        assert_eq!(
+            rule.columns,
+            Some(vec!["event_id".into(), "message".into()])
+        );
         assert_eq!(rule.filter.event_ids, Some(vec![4624, 4625]));
     }
 
@@ -694,7 +715,10 @@ channels: ["Security"]
 "#;
         let rule: Rule = serde_yaml::from_str(yaml).unwrap();
         // columns should be Some(["event_id", "message"])
-        assert_eq!(rule.columns, Some(vec!["event_id".into(), "message".into()]));
+        assert_eq!(
+            rule.columns,
+            Some(vec!["event_id".into(), "message".into()])
+        );
         // event_ids should be in the filter, NOT in columns
         assert_eq!(rule.filter.event_ids, Some(vec![4624]));
         assert_eq!(rule.filter.channels, Some(vec!["Security".into()]));
@@ -788,7 +812,9 @@ channels: ["Security"]
             channels: None,
             provider_like: None,
             message_like: None,
-            message_re: Some(vec![super::CompiledRegex(regex::Regex::new("失败$").unwrap())]),
+            message_re: Some(vec![super::CompiledRegex(
+                regex::Regex::new("失败$").unwrap(),
+            )]),
             provider_name_re: None,
             levels: None,
         };
@@ -803,7 +829,9 @@ channels: ["Security"]
             channels: None,
             provider_like: None,
             message_like: None,
-            message_re: Some(vec![super::CompiledRegex(regex::Regex::new("失败$").unwrap())]),
+            message_re: Some(vec![super::CompiledRegex(
+                regex::Regex::new("失败$").unwrap(),
+            )]),
             provider_name_re: None,
             levels: None,
         };
@@ -819,7 +847,9 @@ channels: ["Security"]
             provider_like: None,
             message_like: None,
             message_re: None,
-            provider_name_re: Some(vec![super::CompiledRegex(regex::Regex::new("^MSSQL").unwrap())]),
+            provider_name_re: Some(vec![super::CompiledRegex(
+                regex::Regex::new("^MSSQL").unwrap(),
+            )]),
             levels: None,
         };
         let event = make_event(None, None, Some("MSSQLSERVER"), None);
@@ -834,7 +864,9 @@ channels: ["Security"]
             provider_like: None,
             message_like: None,
             message_re: None,
-            provider_name_re: Some(vec![super::CompiledRegex(regex::Regex::new("^MSSQL").unwrap())]),
+            provider_name_re: Some(vec![super::CompiledRegex(
+                regex::Regex::new("^MSSQL").unwrap(),
+            )]),
             levels: None,
         };
         let event = make_event(None, None, Some("ASP.NET"), None);
@@ -872,7 +904,9 @@ channels: ["Security"]
             channels: None,
             provider_like: None,
             message_like: Some(vec!["%登录%".into()]),
-            message_re: Some(vec![super::CompiledRegex(regex::Regex::new("失败$").unwrap())]),
+            message_re: Some(vec![super::CompiledRegex(
+                regex::Regex::new("失败$").unwrap(),
+            )]),
             provider_name_re: None,
             levels: None,
         };
@@ -894,9 +928,15 @@ columns: [event_id]
 message|re: ["("]
 "#;
         let result = rule_from_yaml(yaml);
-        assert!(result.is_err(), "expected error for invalid regex, got: {result:?}");
+        assert!(
+            result.is_err(),
+            "expected error for invalid regex, got: {result:?}"
+        );
         let err = result.unwrap_err();
-        assert!(err.contains("invalid regex"), "error should mention regex, got: {err}");
+        assert!(
+            err.contains("invalid regex"),
+            "error should mention regex, got: {err}"
+        );
     }
 
     #[test]
@@ -907,9 +947,15 @@ table: "t"
 event_ids: [1]
 "#;
         let result = rule_from_yaml(yaml);
-        assert!(result.is_err(), "expected error for missing columns, got: {result:?}");
+        assert!(
+            result.is_err(),
+            "expected error for missing columns, got: {result:?}"
+        );
         let err = result.unwrap_err();
-        assert!(err.contains("columns"), "error should mention columns, got: {err}");
+        assert!(
+            err.contains("columns"),
+            "error should mention columns, got: {err}"
+        );
     }
 
     #[test]
@@ -939,6 +985,9 @@ message: ["登录", "login"]
 "#;
         let rule = rule_from_yaml(yaml).unwrap();
         assert_eq!(rule.filter.provider_like, Some(vec!["MSSQL%".into()]));
-        assert_eq!(rule.filter.message_like, Some(vec!["登录".into(), "login".into()]));
+        assert_eq!(
+            rule.filter.message_like,
+            Some(vec!["登录".into(), "login".into()])
+        );
     }
 }

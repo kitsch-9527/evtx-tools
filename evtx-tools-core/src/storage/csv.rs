@@ -33,6 +33,9 @@ const CSV_HEADER: &[&str] = &[
     "raw_xml",
     "file_name",
     "sequence_number",
+    // R49：渲染链路溯源（variant/win32_eid_fallback/...）。行尾追加不破坏
+    // 既有列序消费方（06 门按列名 DictReader 读；GUI 按 db 列名读）。
+    "render_via",
 ];
 
 // ---------------------------------------------------------------------------
@@ -45,6 +48,13 @@ const CSV_HEADER: &[&str] = &[
 /// double-quote quoting). A UTF-8 BOM (`\u{FEFF}`) is written before the
 /// header so that Chinese characters display correctly in Excel.
 pub fn write_events<W: Write>(mut writer: W, events: &[ParsedEvent]) -> Result<()> {
+    write_csv_header(&mut writer)?;
+    write_event_rows(writer, events)
+}
+
+/// Write the UTF-8 BOM + header row. Call exactly once per output file,
+/// before the first [`write_event_rows`] call.
+pub fn write_csv_header<W: Write>(mut writer: W) -> Result<()> {
     // Write UTF-8 BOM before csv::Writer so Excel displays Chinese correctly
     writer
         .write_all(&[0xEF, 0xBB, 0xBF])
@@ -53,10 +63,25 @@ pub fn write_events<W: Write>(mut writer: W, events: &[ParsedEvent]) -> Result<(
     let mut wtr = csv::WriterBuilder::new()
         .delimiter(b',')
         .quote_style(csv::QuoteStyle::Necessary)
-        .from_writer(writer);
+        .from_writer(&mut writer);
 
     wtr.write_record(CSV_HEADER)
         .map_err(|e| format!("failed to write csv header: {e}"))?;
+
+    wtr.flush()
+        .map_err(|e| format!("failed to flush csv writer: {e}"))
+}
+
+/// Append a batch of `ParsedEvent` rows without BOM or header.
+///
+/// flush_batch calls this once per producer batch; the header must have been
+/// emitted exactly once up front (run_parse), otherwise batch boundaries
+/// would grow duplicate header rows (Security ≈ 102 batches ≈ 102 junk rows).
+pub fn write_event_rows<W: Write>(writer: W, events: &[ParsedEvent]) -> Result<()> {
+    let mut wtr = csv::WriterBuilder::new()
+        .delimiter(b',')
+        .quote_style(csv::QuoteStyle::Necessary)
+        .from_writer(writer);
 
     for event in events {
         wtr.write_record(&[
@@ -85,11 +110,13 @@ pub fn write_events<W: Write>(mut writer: W, events: &[ParsedEvent]) -> Result<(
             opt_str(&event.raw_xml),
             opt_str(&event.file_name),
             opt_u64_str(&event.sequence_number),
+            opt_str(&event.render_via.map(|v| v.as_str().to_string())),
         ])
         .map_err(|e| format!("failed to write csv row: {e}"))?;
     }
 
-    wtr.flush().map_err(|e| format!("failed to flush csv writer: {e}"))?;
+    wtr.flush()
+        .map_err(|e| format!("failed to flush csv writer: {e}"))?;
     Ok(())
 }
 
@@ -129,6 +156,7 @@ mod tests {
             provider_guid: None,
             event_id: Some(4624),
             qualifiers: None,
+            version: None,
             level: Some(0),
             severity: Some("信息".into()),
             task_category: None,
@@ -148,8 +176,33 @@ mod tests {
             event_data: Some(r#"{"TargetUserName":"admin"}"#.into()),
             raw_xml: None,
             sequence_number: None,
+            logon_type: None,
+            render_via: None,
             file_name: Some("test.evtx".into()),
         }
+    }
+
+    #[test]
+    fn test_csv_batched_appends_do_not_repeat_header() {
+        // 回归：flush_batch 曾逐批复用 write_events，每批都重写 BOM+表头
+        // （实测 Application 34,255 事件产出 3 条表头，Security 约 102 条，
+        // pandas/Excel 读取在批次边界报错）。契约：调用方预写一次表头，
+        // 各批次经 write_event_rows 只追加数据行。
+        let mut output = Vec::new();
+        write_csv_header(&mut output).unwrap();
+        write_event_rows(&mut output, &[make_test_event(1)]).unwrap();
+        write_event_rows(&mut output, &[make_test_event(2), make_test_event(3)]).unwrap();
+        let content = String::from_utf8(output).unwrap();
+
+        assert_eq!(
+            content.matches('\u{FEFF}').count(),
+            1,
+            "BOM 必须只出现一次，不得随批次重复"
+        );
+        let lines: Vec<&str> = content.lines().collect();
+        assert_eq!(lines.len(), 4); // header + 3 data rows
+        assert!(lines[0].contains("event_record_id"));
+        assert!(lines[1].contains("Test-Provider"));
     }
 
     #[test]
@@ -167,7 +220,8 @@ mod tests {
         assert!(lines[0].contains("event_record_id"));
         assert!(lines[0].contains("provider_name"));
         assert!(lines[0].contains("file_name"));
-        assert_eq!(lines[0].matches(',').count(), 24); // 25 columns = 24 commas
+        assert!(lines[0].contains("render_via"));
+        assert_eq!(lines[0].matches(',').count(), 25); // 26 columns = 25 commas
     }
 
     #[test]
@@ -206,6 +260,7 @@ mod tests {
             provider_guid: None,
             event_id: None,
             qualifiers: None,
+            version: None,
             level: None,
             severity: None,
             task_category: None,
@@ -225,6 +280,8 @@ mod tests {
             event_data: None,
             raw_xml: None,
             sequence_number: None,
+            logon_type: None,
+            render_via: None,
             file_name: None,
         };
         write_events(&mut output, &[event]).unwrap();
@@ -232,10 +289,13 @@ mod tests {
 
         let lines: Vec<&str> = content.lines().collect();
         let fields: Vec<&str> = lines[1].split(',').collect();
-        assert_eq!(fields.len(), 25); // 23 original + level_name + keywords_name + sequence_number
+        assert_eq!(fields.len(), 26); // 25 original + render_via
         assert_eq!(fields[0], "1"); // event_record_id
         for f in &fields[1..] {
-            assert_eq!(*f, "", "expected empty field after event_record_id, got: {f}");
+            assert_eq!(
+                *f, "",
+                "expected empty field after event_record_id, got: {f}"
+            );
         }
     }
 
@@ -269,6 +329,7 @@ mod tests {
             provider_guid: Some("{54849625-5478-4994-A5BA-3E3B0328C30D}".into()),
             event_id: Some(4625),
             qualifiers: None,
+            version: None,
             level: Some(3),
             severity: Some("警告".into()),
             task_category: Some("Logon".into()),
@@ -289,6 +350,8 @@ mod tests {
             raw_xml: Some("<Event>...</Event>".into()),
             file_name: Some("security.evtx".into()),
             sequence_number: None,
+            logon_type: None,
+            render_via: None,
         };
         write_events(&mut output, &[event]).unwrap();
         let content = String::from_utf8(output).unwrap();
